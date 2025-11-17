@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>DevOps Toolkit Wiki Chat</title>
+  <style>
+    body { font-family: sans-serif; margin: 2rem; background: #fafafa; }
+    #chatbox { border: 1px solid #ddd; padding: 1rem; background: #fff; height: 60vh; overflow-y: auto; }
+    .user { color: #333; font-weight: bold; }
+    .assistant { color: #007acc; }
+    textarea { width: 100%; height: 80px; margin-top: 1rem; }
+    button { margin-top: 0.5rem; padding: 0.5rem 1rem; }
+  </style>
+</head>
+<body>
+  <h2>DevOps Toolkit Wiki Chat</h2>
+  <div id="chatbox"></div>
+
+  <textarea id="query" placeholder="Ask something about your DevOps Wiki..."></textarea><br>
+  <button id="send">Send</button>
+
+  <script>
+    // ====== CONFIG ======
+    const API_URL = "https://chat-wiki-api.onrender.com/chat";  // <-- your Render URL
+    const SESSION_ID = crypto.randomUUID(); // random per browser tab
+    // ====================
+
+    const chatbox = document.getElementById("chatbox");
+    const textarea = document.getElementById("query");
+    const sendBtn = document.getElementById("send");
+
+    // Retrieve chat history from localStorage (so it persists per tab refresh)
+    let chatHistory = JSON.parse(localStorage.getItem("chatHistory") || "[]");
+
+    // Render existing history
+    chatHistory.forEach(({ role, content }) => appendMessage(role, content));
+
+    sendBtn.addEventListener("click", sendQuery);
+    textarea.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendQuery();
+      }
+    });
+
+    function appendMessage(role, content) {
+      const div = document.createElement("div");
+      div.className = role;
+      div.innerHTML = `<b>${role}:</b> ${content}`;
+      chatbox.appendChild(div);
+      chatbox.scrollTop = chatbox.scrollHeight;
+    }
+
+    async function sendQuery() {
+      const query = textarea.value.trim();
+      if (!query) return;
+
+      appendMessage("user", query);
+      chatHistory.push({ role: "user", content: query });
+      textarea.value = "";
+
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query, session_id: SESSION_ID }),
+      });
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+
+      let assistantReply = "";
+      appendMessage("assistant", ""); // placeholder
+      const lastMsg = chatbox.lastChild;
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value, { stream: true });
+        const lines = chunk.trim().split("\n");
+        for (const line of lines) {
+          if (!line) continue;
+          try {
+            const data = JSON.parse(line);
+            if (data.token) {
+              assistantReply += data.token;
+              lastMsg.innerHTML = `<b>assistant:</b> ${assistantReply}`;
+              chatbox.scrollTop = chatbox.scrollHeight;
+            } else if (data.error) {
+              lastMsg.innerHTML = `<b>Error:</b> ${data.error}`;
+            }
+          } catch (e) {
+            console.warn("Bad line:", line);
+          }
+        }
+      }
+
+      // Save completed assistant reply to history
+      chatHistory.push({ role: "assistant", content: assistantReply });
+      localStorage.setItem("chatHistory", JSON.stringify(chatHistory));
+    }
+  </script>
+</body>
+</html>
