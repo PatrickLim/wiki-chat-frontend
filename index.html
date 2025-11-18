@@ -21,19 +21,19 @@
 
   <script>
     // ====== CONFIG ======
-    const API_URL = "https://chat-wiki-api.onrender.com/chat";  // <-- your Render URL
-    const SESSION_ID = crypto.randomUUID(); // random per browser tab
+    const API_URL = "https://chat-wiki-api.onrender.com/chat";
+
+    // SESSION_ID persists per tab (refresh keeps conversation alive)
+    let SESSION_ID = sessionStorage.getItem("SESSION_ID");
+    if (!SESSION_ID) {
+      SESSION_ID = crypto.randomUUID();
+      sessionStorage.setItem("SESSION_ID", SESSION_ID);
+    }
     // ====================
 
     const chatbox = document.getElementById("chatbox");
     const textarea = document.getElementById("query");
     const sendBtn = document.getElementById("send");
-
-    // Retrieve chat history from localStorage (so it persists per tab refresh)
-    let chatHistory = JSON.parse(localStorage.getItem("chatHistory") || "[]");
-
-    // Render existing history
-    chatHistory.forEach(({ role, content }) => appendMessage(role, content));
 
     sendBtn.addEventListener("click", sendQuery);
     textarea.addEventListener("keydown", (e) => {
@@ -56,7 +56,6 @@
       if (!query) return;
 
       appendMessage("user", query);
-      chatHistory.push({ role: "user", content: query });
       textarea.value = "";
 
       const res = await fetch(API_URL, {
@@ -69,7 +68,7 @@
       const decoder = new TextDecoder();
 
       let assistantReply = "";
-      appendMessage("assistant", ""); // placeholder
+      appendMessage("assistant", ""); 
       const lastMsg = chatbox.lastChild;
 
       while (true) {
@@ -94,10 +93,6 @@
           }
         }
       }
-
-      // Save completed assistant reply to history
-      chatHistory.push({ role: "assistant", content: assistantReply });
-      localStorage.setItem("chatHistory", JSON.stringify(chatHistory));
     }
   </script>
 </body>
